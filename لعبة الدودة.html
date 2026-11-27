@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لعبة الدودة</title>
+<style>
+:root{
+  --bg:#eef3e6; --board:#dfe9cf; --grid:#d2dfbd; --ink:#1f3320; --snake:#2f6b3a; --head:#1d4a27; --food:#d6452f; --card:#f8fbf2;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#121a14; --board:#1a261d; --grid:#1f2d22; --ink:#e4efdc; --snake:#7fcf8a; --head:#b7f0be; --food:#ff6a52; --card:#18221b;}
+}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+h1{margin:0;font-size:1.6rem;letter-spacing:0}
+.bar{display:flex;gap:16px;font-size:1.05rem}
+.bar b{font-variant-numeric:tabular-nums}
+.wrap{position:relative;width:min(92vw,440px)}
+canvas{width:100%;aspect-ratio:1;background:var(--board);border-radius:10px;display:block;border:3px solid var(--ink)}
+.msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:color-mix(in srgb,var(--bg) 82%,transparent);border-radius:10px;text-align:center}
+.msg.hide{display:none}
+button{font:inherit;background:var(--ink);color:var(--bg);border:0;border-radius:8px;padding:10px 22px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--food);outline-offset:2px}
+.pad{display:grid;grid-template-columns:repeat(3,60px);grid-template-rows:repeat(2,52px);gap:6px;direction:ltr}
+.pad button{padding:0;background:var(--card);color:var(--ink);border:2px solid var(--ink);font-size:1.3rem}
+.pad .u{grid-column:2}.pad .l{grid-column:1;grid-row:2}.pad .d{grid-column:2;grid-row:2}.pad .r{grid-column:3;grid-row:2}
+small{opacity:.75}
+</style>
+</head>
+<body>
+<h1>لعبة الدودة</h1>
+<div class="bar"><span>النقاط: <b id="score">0</b></span><span>أعلى نتيجة: <b id="best">0</b></span></div>
+<div class="wrap">
+  <canvas id="c" width="400" height="400"></canvas>
+  <div class="msg" id="msg"><div id="mt">اضغط للبدء</div><button id="go">ابدأ اللعب</button></div>
+</div>
+<div class="pad" aria-label="أزرار التحكم">
+  <button class="u" data-d="up">▲</button><button class="l" data-d="left">◀</button><button class="d" data-d="down">▼</button><button class="r" data-d="right">▶</button>
+</div>
+<small>استخدم الأسهم أو WASD، ومسافة للإيقاف المؤقت</small>
+<script>
+const N=20, S=400/N, cv=document.getElementById('c'), cx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let snake,dir,next,food,score,best=0,timer,running=false,paused=false;
+try{best=+localStorage.getItem('snakeBest')||0}catch(e){}
+$('best').textContent=best;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function reset(){
+  snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10}];
+  dir=next={x:1,y:0}; score=0; $('score').textContent=0; placeFood();
+}
+function placeFood(){
+  do{food={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)}}
+  while(snake.some(s=>s.x===food.x&&s.y===food.y));
+}
+function start(){
+  reset(); running=true; paused=false; $('msg').classList.add('hide');
+  clearInterval(timer); timer=setInterval(tick,120); draw();
+}
+function over(){
+  running=false; clearInterval(timer);
+  if(score>best){best=score;$('best').textContent=best;try{localStorage.setItem('snakeBest',best)}catch(e){}}
+  $('mt').textContent='انتهت اللعبة — نقاطك: '+score; $('go').textContent='العب مرة أخرى';
+  $('msg').classList.remove('hide');
+}
+function tick(){
+  if(paused)return;
+  dir=next;
+  const h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+  if(h.x<0||h.y<0||h.x>=N||h.y>=N||snake.some(s=>s.x===h.x&&s.y===h.y))return over();
+  snake.unshift(h);
+  if(h.x===food.x&&h.y===food.y){
+    score++; $('score').textContent=score; placeFood();
+    if(score%5===0){clearInterval(timer);timer=setInterval(tick,Math.max(55,120-score*3));}
+  } else snake.pop();
+  draw();
+}
+function draw(){
+  cx.clearRect(0,0,400,400);
+  cx.fillStyle=css('--grid');
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++)if((i+j)%2)cx.fillRect(i*S,j*S,S,S);
+  cx.fillStyle=css('--food'); cx.beginPath(); cx.arc(food.x*S+S/2,food.y*S+S/2,S/2-3,0,7); cx.fill();
+  snake.forEach((s,i)=>{
+    cx.fillStyle=i?css('--snake'):css('--head');
+    cx.beginPath(); cx.roundRect(s.x*S+1,s.y*S+1,S-2,S-2,5); cx.fill();
+  });
+}
+function turn(d){
+  const m={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}}[d];
+  if(m.x+dir.x!==0||m.y+dir.y!==0)next=m;
+}
+addEventListener('keydown',e=>{
+  const k={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'}[e.key];
+  if(k){e.preventDefault(); if(running)turn(k);}
+  else if(e.key===' '){e.preventDefault(); if(running)paused=!paused; else start();}
+});
+document.querySelectorAll('.pad button').forEach(b=>b.addEventListener('click',()=>running&&turn(b.dataset.d)));
+let t0=null;
+cv.addEventListener('touchstart',e=>{t0=e.touches[0]},{passive:true});
+cv.addEventListener('touchend',e=>{
+  if(!t0||!running)return; const t=e.changedTouches[0],dx=t.clientX-t0.clientX,dy=t.clientY-t0.clientY;
+  if(Math.max(Math.abs(dx),Math.abs(dy))>20)turn(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));
+});
+$('go').addEventListener('click',start);
+reset(); draw();
+</script>
+</body>
+</html>
